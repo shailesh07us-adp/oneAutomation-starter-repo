@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-automation-starter-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [22]
+
+    env:
+      ONE_AUTOMATION_NPM_REGISTRY: ${{ vars.ONE_AUTOMATION_NPM_REGISTRY }}
+      ONE_AUTOMATION_NPM_TOKEN: ${{ secrets.ONE_AUTOMATION_NPM_TOKEN }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate package registry configuration
+        shell: bash
+        run: |
+          if [ -z "${ONE_AUTOMATION_NPM_REGISTRY}" ]; then
+            echo "::error::Set repository variable ONE_AUTOMATION_NPM_REGISTRY to a registry that contains one-automation."
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Configure npm registry for CI
+        shell: bash
+        run: |
+          HOST="${ONE_AUTOMATION_NPM_REGISTRY#http://}"
+          HOST="${HOST#https://}"
+          {
+            echo "registry=${ONE_AUTOMATION_NPM_REGISTRY}"
+            echo "always-auth=true"
+            if [ -n "${ONE_AUTOMATION_NPM_TOKEN}" ]; then
+              echo "//${HOST}:_authToken=${ONE_AUTOMATION_NPM_TOKEN}"
+            fi
+          } > .npmrc
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate starter repo
+        run: npm run ci:validate
+
+  e2e-smoke:
+    name: E2E Smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: validate
+    if: ${{ vars.APP_BASE_URL != '' }}
+    env:
+      APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+      TEST_ENV: ci
+      ONE_AUTOMATION_NPM_REGISTRY: ${{ vars.ONE_AUTOMATION_NPM_REGISTRY }}
+      ONE_AUTOMATION_NPM_TOKEN: ${{ secrets.ONE_AUTOMATION_NPM_TOKEN }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Configure npm registry for CI
+        shell: bash
+        run: |
+          HOST="${ONE_AUTOMATION_NPM_REGISTRY#http://}"
+          HOST="${HOST#https://}"
+          {
+            echo "registry=${ONE_AUTOMATION_NPM_REGISTRY}"
+            echo "always-auth=true"
+            if [ -n "${ONE_AUTOMATION_NPM_TOKEN}" ]; then
+              echo "//${HOST}:_authToken=${ONE_AUTOMATION_NPM_TOKEN}"
+            fi
+          } > .npmrc
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Chromium smoke tests
+        run: npm run ci:test:e2e

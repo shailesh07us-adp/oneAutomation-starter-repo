@@ -1,0 +1,4 @@
+{
+  "extends": "./node_modules/one-automation/tsconfig.base.json",
+  "include": ["src/**/*.ts", "tests/**/*.ts", "playwright.config.ts"]
+}

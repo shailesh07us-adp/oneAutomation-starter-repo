@@ -1,0 +1,75 @@
+name: CodeQL
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+concurrency:
+  group: one-automation-starter-codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ONE_AUTOMATION_NPM_REGISTRY: ${{ vars.ONE_AUTOMATION_NPM_REGISTRY }}
+      ONE_AUTOMATION_NPM_TOKEN: ${{ secrets.ONE_AUTOMATION_NPM_TOKEN }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Validate package registry configuration
+        shell: bash
+        run: |
+          if [ -z "${ONE_AUTOMATION_NPM_REGISTRY}" ]; then
+            echo "::error::Set repository variable ONE_AUTOMATION_NPM_REGISTRY to a registry that contains one-automation."
+            exit 1
+          fi
+
+      - name: Configure npm registry for CI
+        shell: bash
+        run: |
+          HOST="${ONE_AUTOMATION_NPM_REGISTRY#http://}"
+          HOST="${HOST#https://}"
+          {
+            echo "registry=${ONE_AUTOMATION_NPM_REGISTRY}"
+            echo "always-auth=true"
+            if [ -n "${ONE_AUTOMATION_NPM_TOKEN}" ]; then
+              echo "//${HOST}:_authToken=${ONE_AUTOMATION_NPM_TOKEN}"
+            fi
+          } > .npmrc
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3

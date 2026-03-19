@@ -1,0 +1,34 @@
+{
+  "name": "one-automation-starter-repo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Starter repository for feature teams consuming the one-automation Playwright baseline.",
+  "license": "UNLICENSED",
+  "packageManager": "npm@11.0.0",
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "ci:validate": "npm run format:check && npm run lint && npm run typecheck",
+    "ci:test:e2e": "playwright test --project=chromium",
+    "format": "one-automation format --write .",
+    "format:check": "one-automation format --check .",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --max-warnings 0 --fix",
+    "prepare": "one-automation install-git-hooks",
+    "test": "playwright test",
+    "test:accessibility": "playwright test tests/nonfunctional/accessibility.spec.ts",
+    "test:security": "playwright test tests/nonfunctional/security.spec.ts",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "@types/node": "^25.5.0",
+    "eslint": "^9.39.4",
+    "one-automation": "1.2.0",
+    "typescript": "^5.9.3"
+  }
+}
